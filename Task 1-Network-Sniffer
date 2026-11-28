@@ -1,1 +1,58 @@
 
+Data Redundancy Removal System
+A Python system that checks every incoming record against existing data and only appends unique, verified entries to a (cloud) database. Duplicate and bogus records are blocked before they are stored.
+
+Objectives
+Identify and classify data as redundant or false positive
+Validate new data against existing data
+Prevent duplicate data from entering the cloud database
+Append only unique and verified entries
+Keep the database accurate and efficient by avoiding redundancy
+How it works
+Every record passes through five stages and is stopped at the first stage that rejects it:
+
+Incoming record -> 1. Normalize -> 2. Validate -> 3. Exact check -> 4. Near check -> 5. Append
+                                        |               |                |
+                                  FALSE_POSITIVE     REDUNDANT        REDUNDANT
+Stage	What happens
+1. Normalize	Lower-case, trim spaces, keep phone digits only, drop country code (+91 98765 43210 = 9876543210)
+2. Validate	Name rules, e-mail format, 10-digit mobile number, age 1-119. Failure = FALSE_POSITIVE
+3. Exact check	SHA-256 fingerprint of (name, e-mail, phone, city) looked up in the database
+4. Near check	Same e-mail or phone as a stored record, or name similarity >= 0.85 in the same city = near duplicate. Similar name with different identifiers is verified as a distinct person
+5. Append	Only UNIQUE records are inserted. A UNIQUE constraint on the fingerprint column is a second line of defence
+Classification
+Class	Meaning	Action
+UNIQUE	Valid and matches nothing stored	Appended
+REDUNDANT	Exact or near duplicate of a stored record	Blocked, matched row id logged
+FALSE_POSITIVE	Junk or invalid data (bad e-mail, phone, name, age)	Rejected
+Requirements
+Python 3.10 or newer
+No external packages (uses only the standard library: sqlite3, hashlib, re, difflib)
+Run
+bash
+python3 redundancy_system.py
+The demo loads 4 initial records, then validates 11 incoming records (exact duplicates, near duplicates, a look-alike person, junk data, new records).
+
+Sample output
+Records received        : 15
+Unique & appended       : 7
+Redundant (blocked)     : 4
+False positive (blocked): 4
+Database rows after     : 7
+Duplicates in database  : 0 (by e-mail)
+Database schema
+sql
+customers(id PK, fingerprint UNIQUE NOT NULL, name, email, phone, city, age, added_at)
+-- indexes: ix_email(email), ix_phone(phone)
+Using a real cloud database
+The database is SQLite here, standing in for a cloud database. To use PostgreSQL, DynamoDB, Firestore etc., re-implement the small CloudDB class (find_by_fingerprint, candidates, insert, all, count). The rest of the logic stays the same. To persist data locally, use CloudDB("cloud.db").
+
+Limitations and future work
+The near-duplicate scan compares against all stored rows (linear). For large data, add blocking keys (name prefix, phone prefix) or MinHash/LSH.
+Tune the name-similarity threshold (0.85) on real data.
+Add a review queue for borderline matches instead of auto-blocking.
+Files
+redundancy_system.py - source code
+Data_Redundancy_Removal_Report.pdf - final report with design, code and output screenshots
+Claude finished the response
+
